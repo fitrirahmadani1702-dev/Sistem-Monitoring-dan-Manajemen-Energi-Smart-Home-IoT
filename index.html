@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Home Energy Monitoring & Control (IoT)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --on: #22c55e;
+      --off: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .container { max-width: 980px; margin: auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .badge {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+    }
+
+    /* Notifikasi Peringatan Daya Lebih */
+    .alert-box {
+      display: none;
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid var(--off);
+      color: #fecaca;
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+    .alert-box.show { display: block; }
+
+    /* Grid Monitoring Utama */
+    .grid-metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .metric-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .metric-label { font-size: 0.76rem; color: var(--muted); }
+    .metric-value { font-size: 1.3rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .metric-value.cost { color: #fde047; }
+    .metric-value.pf { color: #a7f3d0; }
+
+    /* Layout Tengah: Rumah + Grafik */
+    .grid-visual {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .panel h3 {
+      margin: 0 0 10px 0;
+      font-size: 0.98rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    svg#houseSvg {
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #0b1120 0%, #172554 100%);
+      border: 1px solid var(--border);
+    }
+    canvas#powerChart {
+      width: 100%;
+      height: 220px;
+      background: #0b1120;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    /* Animasi SVG */
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .fan-spinning {
+      transform-origin: 280px 180px;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes blow {
+      0% { transform: translateY(0); opacity: 0.9; }
+      100% { transform: translateY(16px); opacity: 0; }
+    }
+    .ac-air { opacity: 0; }
+    .ac-air.active { animation: blow 1.1s ease-out infinite; }
+    .lamp-glow { opacity: 0; transition: opacity 0.3s ease; }
+    .lamp-glow.active { opacity: 1; }
+
+    /* Panel Sensor & Otomasi */
+    .sensor-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .sensor-item {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.85rem;
+    }
+    .sensor-item label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      color: var(--muted);
+    }
+    .sensor-item input[type="range"] { width: 100%; cursor: pointer; }
+    .sensor-item input[type="number"] {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #1e293b;
+      color: var(--text);
+    }
+
+    /* Kartu Kontrol Perangkat */
+    .grid-devices {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin: 16px 0;
+    }
+    .device-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .device-head { display: flex; justify-content: space-between; align-items: center; }
+    .device-name { font-weight: 600; font-size: 1rem; }
+    .device-power { font-size: 0.82rem; color: var(--muted); }
+    .mode-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .mode-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: rgba(148, 163, 184, 0.2);
+      color: var(--text);
+    }
+    .mode-badge.auto {
+      background: rgba(56, 189, 248, 0.2);
+      color: var(--accent);
+    }
+    button.toggle-btn {
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      background: var(--off);
+      transition: opacity 0.2s;
+    }
+    button.toggle-btn.active { background: var(--on); }
+    button.toggle-btn:hover { opacity: 0.9; }
+
+    pre {
+      background: #020617;
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.8rem;
+      color: #a7f3d0;
+      margin: 0;
+    }
+    .actions { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+    .sec-btn {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.84rem;
+    }
+    .sec-btn:hover { border-color: var(--accent); color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h2 style="margin:0;">Smart Home Energy Monitoring (IoT)</h2>
+        <small style="color:var(--muted);">Otomasi Sensor &amp; Kontrol Smartphone — Lampu Teras, Kipas Angin, dan AC</small>
+      </div>
+      <div class="badge">Status Smartphone: Terhubung (Simulasi)</div>
+    </header>
+
+    <!-- Notifikasi Peringatan Daya Lebih -->
+    <div id="overloadAlert" class="alert-box">
+      PERINGATAN: Total Daya Aktif (<span id="alertPower">0</span> W) melebihi batas yang ditetapkan (<span id="alertLimit">500</span> W)! Segera matikan perangkat berdaya besar.
+    </div>
+
+    <!-- Display Monitoring Utama (Termasuk Frekuensi & Faktor Daya) -->
+    <div class="grid-metrics">
+      <div class="metric-card">
+        <div class="metric-label">Tegangan (Voltage)</div>
+        <div class="metric-value"><span id="voltage">220.0</span> V</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Arus Total (Current)</div>
+        <div class="metric-value"><span id="current">0.00</span> A</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Daya Aktif (Active Power)</div>
+        <div class="metric-value"><span id="power">0</span> W</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Frekuensi (Frequency)</div>
+        <div class="metric-value"><span id="frequency">50.00</span> Hz</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Faktor Daya (cos φ)</div>
+        <div class="metric-value pf"><span id="powerFactor">1.00</span></div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Energi Terpakai (Energy)</div>
+        <div class="metric-value"><span id="energy">0.000000</span> kWh</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Perkiraan Biaya</div>
+        <div class="metric-value cost">Rp <span id="cost">0.00</span></div>
+      </div>
+    </div>
+
+    <!-- Visualisasi Rumah & Grafik Daya Aktif -->
+    <div class="grid-visual">
+      <div class="panel">
+        <h3>Visualisasi Rumah Pintar</h3>
+        <svg id="houseSvg" viewBox="0 0 560 320" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="lampLight" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#fde047" stop-opacity="0.8" />
+              <stop offset="100%" stop-color="#fde047" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <rect x="0" y="275" width="560" height="45" fill="#1e293b" />
+          <polygon points="80,115 280,25 480,115" fill="#334155" stroke="#475569" stroke-width="4" />
+          <rect x="110" y="115" width="340" height="160" fill="#0f172a" stroke="#475569" stroke-width="4" />
+          <rect id="roomGlow" x="112" y="117" width="336" height="156" fill="#fef08a" opacity="0" style="transition: opacity 0.3s ease;" />
+
+          <!-- Jendela -->
+          <rect x="135" y="185" width="60" height="50" fill="#1e293b" stroke="#64748b" stroke-width="3" />
+          <line x1="165" y1="185" x2="165" y2="235" stroke="#64748b" stroke-width="2" />
+          <line x1="135" y1="210" x2="195" y2="210" stroke="#64748b" stroke-width="2" />
+
+          <!-- 1. LAMPU TERAS -->
+          <g id="lampGroup">
+            <line x1="165" y1="115" x2="165" y2="145" stroke="#94a3b8" stroke-width="3" />
+            <circle id="lampGlowCircle" class="lamp-glow" cx="165" cy="155" r="42" fill="url(#lampLight)" />
+            <circle id="lampBulb" cx="165" cy="155" r="11" fill="#475569" stroke="#94a3b8" stroke-width="2" />
+            <text x="165" y="258" fill="#cbd5e1" font-size="12" text-anchor="middle">Lampu Teras</text>
+          </g>
+
+          <!-- 2. KIPAS ANGIN -->
+          <g id="fanGroup">
+            <line x1="280" y1="115" x2="280" y2="165" stroke="#94a3b8" stroke-width="4" />
+            <g id="fanBlades">
+              <rect x="275" y="142" width="10" height="32" rx="5" fill="#64748b" />
+              <rect x="275" y="186" width="10" height="32" rx="5" fill="#64748b" />
+              <rect x="242" y="175" width="32" height="10" rx="5" fill="#64748b" />
+              <rect x="286" y="175" width="32" height="10" rx="5" fill="#64748b" />
+            </g>
+            <circle cx="280" cy="180" r="8" fill="#38bdf8" stroke="#0f172a" stroke-width="2" />
+            <text x="280" y="258" fill="#cbd5e1" font-size="12" text-anchor="middle">Kipas Angin</text>
+          </g>
+
+          <!-- 3. AC -->
+          <g id="acGroup">
+            <rect x="355" y="135" width="80" height="28" rx="5" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" />
+            <rect x="363" y="156" width="64" height="4" rx="2" fill="#334155" />
+            <circle id="acIndicator" cx="425" cy="144" r="3" fill="#64748b" />
+            <g id="acAirGroup" class="ac-air">
+              <path d="M370 166 Q365 176 370 186" stroke="#38bdf8" stroke-width="2.5" fill="none" stroke-linecap="round" />
+              <path d="M395 166 Q390 176 395 186" stroke="#38bdf8" stroke-width="2.5" fill="none" stroke-linecap="round" />
+              <path d="M420 166 Q415 176 420 186" stroke="#38bdf8" stroke-width="2.5" fill="none" stroke-linecap="round" />
+            </g>
+            <text x="395" y="258" fill="#cbd5e1" font-size="12" text-anchor="middle">AC</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="panel">
+        <h3>
+          <span>Grafik Pemakaian Daya Aktif (W)</span>
+          <small style="color:var(--muted); font-weight:normal;">30 detik terakhir</small>
+        </h3>
+        <canvas id="powerChart" width="440" height="220"></canvas>
+        <div style="font-size:0.78rem; color:var(--muted); margin-top:8px;">
+          Garis biru: Daya Aktif (W) &nbsp;|&nbsp; Garis merah putus-putus: Batas Daya
+        </div>
+      </div>
+    </div>
+
+    <!-- Simulasi Sensor & Pengaturan Batas -->
+    <div class="panel">
+      <h3>Simulasi Sensor Otomatis &amp; Pengaturan Tarif</h3>
+      <div class="sensor-grid">
+        <div class="sensor-item">
+          <label>
+            <span>Cahaya (Gelap &lt; 30 Lux)</span>
+            <strong id="luxVal">60 Lux</strong>
+          </label>
+          <input type="range" id="luxSlider" min="0" max="100" value="60" oninput="onSensorChange()" />
+        </div>
+        <div class="sensor-item">
+          <label>
+            <span>Suhu Ruangan (ON &gt; 30 °C)</span>
+            <strong id="tempVal">27 °C</strong>
+          </label>
+          <input type="range" id="tempSlider" min="20" max="40" value="27" oninput="onSensorChange()" />
+        </div>
+        <div class="sensor-item">
+          <label>
+            <span>Batas Notifikasi Daya Aktif</span>
+            <strong id="limitVal">500 W</strong>
+          </label>
+          <input type="range" id="limitSlider" min="100" max="1200" step="50" value="500" oninput="onSensorChange()" />
+        </div>
+        <div class="sensor-item">
+          <label for="tariffInput"><span>Tarif Listrik (Rp / kWh)</span></label>
+          <input type="number" id="tariffInput" value="1444.70" step="10" min="0" onchange="updateSimulation(false)" />
+        </div>
+      </div>
+      <div class="actions">
+        <button class="sec-btn" onclick="setAllAuto()">Aktifkan Mode Otomatis (Sensor)</button>
+        <button class="sec-btn" onclick="resetEnergy()">Reset Energi &amp; Biaya</button>
+        <button class="sec-btn" onclick="toggleAll(false)">Matikan Semua (Manual OFF)</button>
+      </div>
+    </div>
+
+    <!-- Panel Kontrol 3 Perangkat -->
+    <div class="grid-devices" id="deviceList"></div>
+
+    <!-- Simulasi Payload Data ke Smartphone -->
+    <div class="panel">
+      <h3>Payload Data Terkirim ke Smartphone (JSON / HTTP / MQTT)</h3>
+      <pre id="jsonPayload">{}</pre>
+    </div>
+  </div>
+
+  <script>
+    // Tiap perangkat dilengkapi nilai Faktor Daya (pf) nominal
+    const devices = [
+      { id: "lampu", name: "Lampu Teras", watts: 20, pf: 0.95, status: false, autoMode: true, rule: "Otomatis ON jika cahaya < 30 Lux" },
+      { id: "kipas", name: "Kipas Angin", watts: 60, pf: 0.80, status: false, autoMode: true, rule: "Otomatis ON jika suhu > 30 °C" },
+      { id: "ac", name: "AC (Air Conditioner)", watts: 800, pf: 0.85, status: false, autoMode: false, rule: "Kontrol manual smartphone" }
+    ];
+
+    let totalEnergyKWh = 0;
+    const baseVoltage = 220.0;
+    const baseFrequency = 50.0;
+    const dtSeconds = 1;
+    const maxHistory = 30;
+    const powerHistory = Array(maxHistory).fill(0);
+
+    function evaluateAutoRules() {
+      const lux = Number(document.getElementById("luxSlider").value);
+      const temp = Number(document.getElementById("tempSlider").value);
+
+      const lampu = devices.find(d => d.id === "lampu");
+      if (lampu.autoMode) lampu.status = lux < 30;
+
+      const kipas = devices.find(d => d.id === "kipas");
+      if (kipas.autoMode) kipas.status = temp > 30;
+    }
+
+    function onSensorChange() {
+      document.getElementById("luxVal").textContent = document.getElementById("luxSlider").value + " Lux";
+      document.getElementById("tempVal").textContent = document.getElementById("tempSlider").value + " °C";
+      document.getElementById("limitVal").textContent = document.getElementById("limitSlider").value + " W";
+      evaluateAutoRules();
+      renderDevices();
+      updateHouseVisual();
+      updateSimulation(false);
+    }
+
+    function setAllAuto() {
+      devices.forEach(d => {
+        if (d.id === "lampu" || d.id === "kipas") d.autoMode = true;
+      });
+      evaluateAutoRules();
+      renderDevices();
+      updateHouseVisual();
+      updateSimulation(false);
+    }
+
+    function renderDevices() {
+      const container = document.getElementById("deviceList");
+      container.innerHTML = "";
+      devices.forEach((dev, index) => {
+        const card = document.createElement("div");
+        card.className = "device-card";
+        card.innerHTML = `
+          <div class="device-head">
+            <span class="device-name">${dev.name}</span>
+            <span class="device-power">${dev.watts} W | cos φ ${dev.pf.toFixed(2)}</span>
+          </div>
+          <div class="mode-row">
+            <span>${dev.rule}</span>
+            <span class="mode-badge ${dev.autoMode ? "auto" : ""}">${dev.autoMode ? "AUTO" : "MANUAL"}</span>
+          </div>
+          <button class="toggle-btn ${dev.status ? "active" : ""}" onclick="toggleDevice(${index})">
+            ${dev.status ? "ON (Tekan untuk OFF)" : "OFF (Tekan untuk ON)"}
+          </button>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function updateHouseVisual() {
+      const lampuOn = devices.find(d => d.id === "lampu").status;
+      const kipasOn = devices.find(d => d.id === "kipas").status;
+      const acOn = devices.find(d => d.id === "ac").status;
+
+      document.getElementById("lampBulb").setAttribute("fill", lampuOn ? "#fde047" : "#475569");
+      document.getElementById("lampGlowCircle").classList.toggle("active", lampuOn);
+      document.getElementById("roomGlow").setAttribute("opacity", lampuOn ? "0.14" : "0");
+      document.getElementById("fanBlades").classList.toggle("fan-spinning", kipasOn);
+      document.getElementById("acIndicator").setAttribute("fill", acOn ? "#22c55e" : "#64748b");
+      document.getElementById("acAirGroup").classList.toggle("active", acOn);
+    }
+
+    function toggleDevice(index) {
+      devices[index].autoMode = false;
+      devices[index].status = !devices[index].status;
+      renderDevices();
+      updateHouseVisual();
+      updateSimulation(false);
+    }
+
+    function toggleAll(state) {
+      devices.forEach(d => {
+        d.autoMode = false;
+        d.status = state;
+      });
+      renderDevices();
+      updateHouseVisual();
+      updateSimulation(false);
+    }
+
+    function resetEnergy() {
+      totalEnergyKWh = 0;
+      updateSimulation(false);
+    }
+
+    function drawChart(limitPower) {
+      const canvas = document.getElementById("powerChart");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      const pad = 34;
+
+      ctx.clearRect(0, 0, w, h);
+
+      const maxVal = Math.max(1000, limitPower + 100, ...powerHistory);
+
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px system-ui";
+      for (let i = 0; i <= 4; i++) {
+        const y = h - pad - ((h - 2 * pad) * i) / 4;
+        const label = Math.round((maxVal * i) / 4);
+        ctx.beginPath();
+        ctx.moveTo(pad, y);
+        ctx.lineTo(w - 10, y);
+        ctx.stroke();
+        ctx.fillText(label, 4, y + 4);
+      }
+
+      const limitY = h - pad - ((h - 2 * pad) * limitPower) / maxVal;
+      ctx.strokeStyle = "#ef4444";
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(pad, limitY);
+      ctx.lineTo(w - 10, limitY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      powerHistory.forEach((val, i) => {
+        const x = pad + ((w - pad - 10) * i) / (maxHistory - 1);
+        const y = h - pad - ((h - 2 * pad) * val) / maxVal;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    function updateSimulation(tick = true) {
+      const voltage = baseVoltage + (Math.random() * 4 - 2);
+      const frequency = baseFrequency + (Math.random() * 0.2 - 0.1);
+      const limitPower = Number(document.getElementById("limitSlider").value);
+      const tariff = Number(document.getElementById("tariffInput").value) || 0;
+
+      // Hitung Daya Aktif (P) dan Daya Reaktif (Q) gabungan
+      let totalPower = 0;
+      let totalReactive = 0;
+      devices.forEach(d => {
+        if (d.status) {
+          totalPower += d.watts;
+          const phi = Math.acos(d.pf);
+          totalReactive += d.watts * Math.tan(phi);
+        }
+      });
+
+      // Hitung Daya Semu (S) dan Faktor Daya Total (cos phi = P / S)
+      const totalApparent = Math.sqrt(totalPower * totalPower + totalReactive * totalReactive);
+      const powerFactor = totalPower > 0 ? totalPower / totalApparent : 1.0;
+
+      // Arus Total AC 1-fasa: I = P / (V * cos phi)
+      const totalCurrent = totalPower > 0 ? totalPower / (voltage * powerFactor) : 0;
+
+      if (tick) {
+        totalEnergyKWh += (totalPower * dtSeconds) / 3600000;
+        powerHistory.push(totalPower);
+        powerHistory.shift();
+      }
+
+      const estimatedCost = totalEnergyKWh * tariff;
+
+      document.getElementById("voltage").textContent = voltage.toFixed(1);
+      document.getElementById("current").textContent = totalCurrent.toFixed(2);
+      document.getElementById("power").textContent = totalPower;
+      document.getElementById("frequency").textContent = frequency.toFixed(2);
+      document.getElementById("powerFactor").textContent = powerFactor.toFixed(2);
+      document.getElementById("energy").textContent = totalEnergyKWh.toFixed(6);
+      document.getElementById("cost").textContent = estimatedCost.toFixed(2);
+
+      const isOverload = totalPower > limitPower;
+      document.getElementById("overloadAlert").classList.toggle("show", isOverload);
+      document.getElementById("alertPower").textContent = totalPower;
+      document.getElementById("alertLimit").textContent = limitPower;
+
+      drawChart(limitPower);
+
+      const payload = {
+        timestamp: new Date().toLocaleTimeString("id-ID"),
+        sensor: {
+          cahaya_lux: Number(document.getElementById("luxSlider").value),
+          suhu_C: Number(document.getElementById("tempSlider").value)
+        },
+        monitoring: {
+          tegangan_V: Number(voltage.toFixed(1)),
+          arus_A: Number(totalCurrent.toFixed(2)),
+          daya_aktif_W: totalPower,
+          frekuensi_Hz: Number(frequency.toFixed(2)),
+          faktor_daya: Number(powerFactor.toFixed(2)),
+          energi_kWh: Number(totalEnergyKWh.toFixed(6)),
+          perkiraan_biaya_Rp: Number(estimatedCost.toFixed(2)),
+          notifikasi_daya_lebih: isOverload
+        },
+        kontrol: Object.fromEntries(devices.map(d => [d.id, d.status ? "ON" : "OFF"]))
+      };
+
+      document.getElementById("jsonPayload").textContent = JSON.stringify(payload, null, 2);
+    }
+
+    evaluateAutoRules();
+    renderDevices();
+    updateHouseVisual();
+    updateSimulation(false);
+    setInterval(() => updateSimulation(true), dtSeconds * 1000);
+  </script>
+</body>
+</html>
